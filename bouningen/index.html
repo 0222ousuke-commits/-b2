@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>一から作るオンライン2Dゲーム - 画面ぴったり版</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <style>
+        body {
+            background-color: #111; margin: 0; padding: 0;
+            display: flex; justify-content: center; align-items: center; height: 100vh;
+            font-family: 'Helvetica Neue', Arial, sans-serif; overflow: hidden;
+            user-select: none; -webkit-user-select: none;
+        }
+        /* 画面サイズをコンパクトな 800x450 に固定し、スマホでもはみ出さないように設定 */
+        #gameContainer { 
+            position: relative; 
+            width: 800px; 
+            height: 450px; 
+            box-shadow: 0 0 30px rgba(0, 0, 0, 0.7); 
+            background: #222;
+            overflow: hidden;
+        }
+        canvas { background: #222; position: absolute; top: 0; left: 0; }
+        
+        /* ホーム画面のUI */
+        #screen-title {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(135deg, #111a2e 0%, #0a0f1d 100%);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 10; transition: opacity 0.5s;
+        }
+
+        #screen-title h1 { color: #FF5733; font-size: 36px; margin: 0 0 20px 0; text-shadow: 0 0 20px rgba(255, 87, 51, 0.4); letter-spacing: 2px; }
+
+        /* 左上ステータス表示 */
+        .status-panel {
+            position: absolute; top: 15px; left: 15px;
+            background: rgba(255,255,255,0.05); padding: 10px 15px; border-radius: 8px;
+            border: 1px solid rgba(255,255,255,0.1); color: #fff;
+        }
+        .status-panel h3 { margin: 0 0 4px 0; color: #ffaa44; font-size: 12px; }
+        .status-panel p { margin: 2px 0; font-size: 13px; font-weight: bold; }
+        .gold-display { color: #f1c40f; font-size: 14px; text-shadow: 0 0 10px rgba(241,196,15,0.3); }
+
+        /* 右上設定ボタンと設定パネル */
+        .btn-settings {
+            position: absolute; top: 15px; right: 15px;
+            background: #34495e; color: white; border: none; padding: 8px 14px;
+            font-size: 13px; font-weight: bold; border-radius: 6px; cursor: pointer; z-index: 15;
+        }
+        
+        .settings-panel {
+            position: absolute; top: 50px; right: 15px;
+            background: rgba(10, 15, 29, 0.95); border: 2px solid #444; border-radius: 12px;
+            padding: 15px; width: 200px; color: white; z-index: 15; display: none;
+        }
+        .settings-panel h3 { margin: 0 0 10px 0; font-size: 14px; border-bottom: 1px solid #333; color: #3498db; }
+        .setting-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 13px; }
+        
+        /* トグルスイッチ */
+        .switch { position: relative; display: inline-block; width: 40px; height: 22px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #ccc; transition: .4s; border-radius: 34px; }
+        .slider:before { position: absolute; content: ""; height: 14px; width: 14px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; }
+        input:checked + .slider { background-color: #2ecc71; }
+        input:checked + .slider:before { transform: translateX(18px); }
+
+        /* メインメニューのコンテナ */
+        .menu-container { display: flex; gap: 20px; align-items: flex-start; }
+        .mode-select { display: flex; flex-direction: column; gap: 10px; }
+        
+        /* オンライン用サブメニュー */
+        .online-sub-menu { display: none; flex-direction: column; gap: 8px; background: rgba(255,255,255,0.03); padding: 10px; border-radius: 10px; border: 1px solid #333; width: 200px; box-sizing: border-box; }
+        .input-code { background: #111; border: 2px solid #444; color: white; padding: 6px; font-size: 13px; border-radius: 6px; text-align: center; }
+        .btn-sub { padding: 8px; font-size: 13px; border-radius: 6px; cursor: pointer; background: #222; color: #fff; border: 1px solid #555; }
+
+        .btn-menu {
+            background: #222; color: white; border: 2px solid #444; padding: 12px 20px;
+            font-size: 15px; font-weight: bold; border-radius: 10px; cursor: pointer;
+            width: 200px; text-align: center; box-sizing: border-box;
+        }
+        .btn-menu:hover { border-color: #FF5733; background: #1a1515; }
+        .btn-primary { background: #FF5733; border: none; }
+
+        /* 武器ショップ */
+        .shop-panel { background: rgba(0, 0, 0, 0.4); border: 2px solid #333; border-radius: 10px; padding: 12px; width: 240px; color: white; }
+        .shop-panel h2 { margin: 0 0 10px 0; font-size: 15px; color: #2ecc71; text-align: center; }
+        .weapon-item { display: flex; justify-content: space-between; align-items: center; padding: 8px; background: #222; margin-bottom: 8px; border-radius: 6px; border: 1px solid #444; }
+        .weapon-info { display: flex; flex-direction: column; font-size: 13px; }
+        .weapon-price { font-size: 11px; color: #f1c40f; }
+        .btn-buy { background: #2ecc71; border: none; color: white; padding: 6px 10px; border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: bold; }
+        .btn-buy.equipped { background: #7f8c8d; cursor: default; }
+
+        /* アナウンス表示 */
+        #game-announce {
+            position: absolute; top: 150px; width: 100%; text-align: center;
+            color: #fff; font-size: 40px; font-weight: bold; text-shadow: 0 0 20px rgba(0,0,0,0.8);
+            z-index: 5; display: none; pointer-events: none;
+        }
+
+        /* スマホ用バーチャルパッド */
+        #mobile-controls {
+            position: absolute; bottom: 20px; left: 0; width: 100%;
+            display: none; justify-content: space-between; padding: 0 30px; box-sizing: border-box;
+            z-index: 8; pointer-events: none;
+        }
+        .ctrl-group { display: flex; gap: 15px; pointer-events: auto; }
+        .v-btn {
+            width: 60px; height: 60px; background: rgba(255, 255, 255, 0.2);
+            border: 2px solid rgba(255, 255, 255, 0.4); border-radius: 50%;
+            color: white; font-size: 20px; font-weight: bold;
+            display: flex; justify-content: center; align-items: center;
+            cursor: pointer; touch-action: none;
+        }
+        .v-btn:active { background: rgba(255, 255, 255, 0.5); }
+        .btn-attack { background: rgba(231, 76, 60, 0.5); border-color: rgba(231, 76, 60, 0.7); }
+
+        /* ポーズ画面 */
+        #screen-pause {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(10, 15, 29, 0.85); display: none; flex-direction: column; justify-content: center; align-items: center; z-index: 20;
+        }
+        #screen-pause h2 { color: #f1c40f; font-size: 32px; margin: 0 0 5px 0; }
+        #screen-pause p { color: #aaa; margin: 0 0 20px 0; font-size: 13px; }
+        .btn-pause-choice { background: #222; color: white; border: 2px solid #555; padding: 10px 30px; font-size: 15px; font-weight: bold; border-radius: 8px; cursor: pointer; width: 200px; }
+    </style>
+</head>
+<body>
+
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="800" height="450"></canvas>
+        <div id="game-announce">GAME OVER</div>
+
+        <button class="btn-settings" id="settingsBtn" onclick="toggleSettingsMenu()">設定 ⚙</button>
+        <div class="settings-panel" id="settingsPanel">
+            <h3>GAME SETTINGS</h3>
+            <div class="setting-row">
+                <span>スマホモード</span>
+                <label class="switch">
+                    <input type="checkbox" id="mobileModeCheckbox" onchange="onMobileModeToggle(this)">
+                    <span class="slider"></span>
+                </label>
+            </div>
+            <p style="font-size: 10px; color: #aaa; margin: 8px 0 0 0; text-align: center; line-height: 1.3;">
+                [Q]キーでポーズ / 左クリックで攻撃
+            </p>
+        </div>
+
+        <div id="mobile-controls">
+            <div class="ctrl-group">
+                <div class="v-btn" id="v-left">◀</div>
+                <div class="v-btn" id="v-right">▶</div>
+            </div>
+            <div class="ctrl-group">
+                <div class="v-btn btn-attack" id="v-attack">⚔</div>
+                <div class="v-btn" id="v-jump">▲</div>
+            </div>
+        </div>
+
+        <div id="screen-pause">
+            <h2>PAUSED</h2>
+            <p id="pause-penalty-text">※戻ると敗北扱いになります</p>
+            <div style="display:flex; flex-direction:column; gap:10px;">
+                <button class="btn-pause-choice" onclick="resumeGame()">ゲームに戻る (Q)</button>
+                <button class="btn-pause-choice" style="border-color:#cc3f29" onclick="quitMatch()">タイトルに戻る</button>
+            </div>
+        </div>
+
+        <div id="screen-title">
+            <div class="status-panel">
+                <h3>PLAYER STATUS</h3>
+                <p>勝利: <span id="stat-wins">0</span> / 敗北: <span id="stat-loses">0</span></p>
+                <p class="gold-display">所持金: <span id="stat-gold">0</span> G</p>
+                <p style="font-size:11px;">武器: <span id="stat-weapon" style="color:#2ecc71">ノーマル</span></p>
+                <p id="room-display" style="color:#3498db; font-size:11px; display:none;">部屋: <span id="current-room-text">-</span></p>
+            </div>
+
+            <h1>2D ONLINE ACTION</h1>
+            
+            <div class="menu-container">
+                <div class="mode-select">
+                    <button class="btn-menu btn-primary" id="btn-online-main" onclick="toggleOnlineMenu()">オンライン対戦 ▽</button>
+                    <div class="online-sub-menu" id="onlineMenu">
+                        <button class="btn-sub" style="background:#ff5733; border:none;" onclick="startBattle('online', 'RANDOM_ROOM')">ランダムマッチ</button>
+                        <input type="text" class="input-code" id="roomCodeInput" placeholder="コードを入力" maxlength="10">
+                        <button class="btn-sub" onclick="joinWithCode()">コード入力対戦</button>
+                    </div>
+                    <button class="btn-menu" id="btn-cpu-main" onclick="startBattle('cpu')">CPU対戦 (練習)</button>
+                </div>
+
+                <div class="shop-panel">
+                    <h2>WEAPON SHOP</h2>
+                    <div class="weapon-item">
+                        <div class="weapon-info"><span>ノーマル</span><span class="weapon-price">初期 / 威力10</span></div>
+                        <button class="btn-buy equipped" id="btn-w1" onclick="equipNormalWeapon()">装備中</button>
+                    </div>
+                    <div class="weapon-item">
+                        <div class="weapon-info"><span>ビームソード</span><span class="weapon-price" id="price-w2">300G / 威力20</span></div>
+                        <button class="btn-buy" id="btn-w2" onclick="buyOrEquipBeamSword()">購入</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+
+        let gameState = 'title'; 
+        let battleMode = 'online'; 
+        let myRoomName = null; 
+        let onlineState = 'waiting'; 
+        let countdownTimer = 5; 
+        let countdownIntervalId = null;
+        let isMobileMode = false;
+
+        let playerSaveData = { wins: 0, loses: 0, gold: 500, hasBeamSword: false, currentWeapon: "ノーマル" };
+
+        function loadGameData() {
+            const saved = localStorage.getItem("2d_action_game_save");
+            if (saved) { try { Object.assign(playerSaveData, JSON.parse(saved)); } catch(e){} }
+            updateUI(); 
+        }
+
+        function saveGameData() {
+            localStorage.setItem("2d_action_game_save", JSON.stringify(playerSaveData));
+            updateUI();
+        }
+
+        function updateUI() {
+            document.getElementById("stat-wins").innerText = playerSaveData.wins;
+            document.getElementById("stat-loses").innerText = playerSaveData.loses;
+            document.getElementById("stat-gold").innerText = playerSaveData.gold;
+            document.getElementById("stat-weapon").innerText = playerSaveData.currentWeapon;
+
+            const btnW1 = document.getElementById("btn-w1");
+            const btnW2 = document.getElementById("btn-w2");
+            if (playerSaveData.currentWeapon === "ノーマル") {
+                btnW1.innerText = "装備中"; btnW1.classList.add("equipped");
+            } else {
+                btnW1.innerText = "使う"; btnW1.classList.remove("equipped");
+            }
+            if (playerSaveData.hasBeamSword) {
+                document.getElementById("price-w2").innerText = "購入済み / 威力20";
+                if (playerSaveData.currentWeapon === "ビームソード") {
+                    btnW2.innerText = "装備中"; btnW2.classList.add("equipped");
+                } else {
+                    btnW2.innerText = "使う"; btnW2.classList.remove("equipped");
+                }
+            }
+        }
+
+        const socket = new WebSocket('ws://localhost:3000');
+        let myId = null; let onlinePlayers = {}; let attackPower = 10;
+
+        socket.onmessage = (event) => {
+            const data = JSON.parse(event.data);
+            if (data.type === 'init') { myId = data.id; syncStatsWithServer(); }
+            else if (data.type === 'update') {
+                onlinePlayers = data.players;
+                if ((gameState === 'playing' || gameState === 'paused') && battleMode === 'online') {
+                    let count = 0;
+                    for (let id in onlinePlayers) { if (onlinePlayers[id].room === myRoomName) count++; }
+                    if (count >= 2 && onlineState === 'waiting') startMatchCountdown();
+                }
+            } else if (data.type === 'game_over') {
+                onlineState = 'finished'; if (countdownIntervalId) clearInterval(countdownIntervalId);
+                if (data.winnerId === myId) {
+                    playerSaveData.wins++; playerSaveData.gold += 150; saveGameData(); showGameOverAnnounce("YOU WIN!\n+150 GOLD");
+                } else {
+                    playerSaveData.loses++; playerSaveData.gold += 30; saveGameData(); showGameOverAnnounce("YOU LOSE...\n+30 GOLD");
+                }
+            } else if (data.type === 'opponent_disconnected') {
+                onlineState = 'finished'; if (countdownIntervalId) clearInterval(countdownIntervalId);
+                playerSaveData.wins++; playerSaveData.gold += 100; saveGameData(); showGameOverAnnounce("相手が切断\n不戦勝！ +100G");
+            }
+        };
+
+        function syncStatsWithServer() {
+            if (socket.readyState === WebSocket.OPEN && myId) {
+                socket.send(JSON.stringify({ type: 'sync_stats', wins: playerSaveData.wins, loses: playerSaveData.loses }));
+            }
+        }
+
+        let player = { x: 150, y: 200, width: 30, height: 30, speed: 5, vy: 0, jumpPower: -12, isGrounded: false, direction: 1, isAttacking: false, attackTimer: 0, hp: 100 };
+        let cpu = { x: 600, y: 200, width: 30, height: 30, speed: 2, vy: 0, direction: -1, hp: 100, isGrounded: false };
+
+        const gravity = 0.5;
+        const groundY = canvas.height - 30; 
+        const platforms = [{ x: 250, y: 320, width: 120, height: 15 }, { x: 450, y: 240, width: 120, height: 15 }];
+        let keys = {};
+
+        canvas.addEventListener("mousedown", (e) => { if (e.button === 0 && gameState === 'playing') triggerAttack(); });
+
+        window.addEventListener("keydown", (e) => {
+            let keyName = e.key.toUpperCase();
+            if (e.key === " ") keyName = " ";
+            if (e.key.startsWith("Arrow")) keyName = e.key;
+            if (keyName === "Q") { if (gameState === 'playing') pauseGame(); else if (gameState === 'paused') resumeGame(); return; }
+            if (gameState === 'paused') return;
+            keys[keyName] = true;
+            if (keyName === "Z") triggerAttack();
+        });
+        
+        window.addEventListener("keyup", (e) => {
+            let keyName = e.key.toUpperCase();
+            if (e.key === " ") keyName = " ";
+            if (e.key.startsWith("Arrow")) keyName = e.key;
+            keys[keyName] = false;
+        });
+
+        function pauseGame() { gameState = 'paused'; document.getElementById("screen-pause").style.display = "flex"; document.getElementById("mobile-controls").style.display = "none"; }
+        function resumeGame() { gameState = 'playing'; document.getElementById("screen-pause").style.display = "none"; updateMobileControlsVisibility(); }
+        
+        function quitMatch() {
+            document.getElementById("screen-pause").style.display = "none";
+            if (battleMode === 'online' && (onlineState === 'countdown' || onlineState === 'fighting')) {
+                playerSaveData.loses++; saveGameData(); syncStatsWithServer();
+                if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'hit', targetId: myId, forceKill: true })); 
+            }
+            if (countdownIntervalId) clearInterval(countdownIntervalId);
+            if (battleMode === 'online' && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'join_room', roomName: 'LOBBY' }));
+            backToTitleImmediate();
+        }
+
+        function backToTitleImmediate() {
+            const title = document.getElementById("screen-title"); title.style.display = "flex"; title.style.opacity = 1;
+            gameState = 'title'; document.getElementById("onlineMenu").style.display = "none";
+            document.getElementById("settingsBtn").style.display = "block"; document.getElementById("mobile-controls").style.display = "none";
+            updateUI();
+        }
+
+        function toggleSettingsMenu() { const p = document.getElementById("settingsPanel"); p.style.display = (p.style.display === "block") ? "none" : "block"; }
+        function onMobileModeToggle(cb) { isMobileMode = cb.checked; updateMobileControlsVisibility(); }
+        function updateMobileControlsVisibility() { document.getElementById("mobile-controls").style.display = (isMobileMode && gameState === 'playing') ? "flex" : "none"; }
+
+        function triggerAttack() {
+            if (gameState === 'playing' && !player.isAttacking) {
+                if (battleMode === 'cpu' || (battleMode === 'online' && onlineState === 'fighting')) {
+                    player.isAttacking = true; player.attackTimer = 10; checkAttackHit();
+                }
+            }
+        }
+
+        const setupMobileButton = (id, keyString, isAttack = false) => {
+            const btn = document.getElementById(id);
+            const press = (e) => { e.preventDefault(); if (gameState === 'paused') return; if (isAttack) triggerAttack(); else keys[keyString] = true; };
+            const release = (e) => { e.preventDefault(); if (!isAttack) keys[keyString] = false; };
+            btn.addEventListener("touchstart", press); btn.addEventListener("touchend", release);
+            btn.addEventListener("mousedown", (e) => { e.stopPropagation(); press(e); });
+            btn.addEventListener("mouseup", release); btn.addEventListener("mouseleave", release);
+        };
+        setupMobileButton("v-left", "A"); setupMobileButton("v-right", "D"); setupMobileButton("v-jump", "W"); setupMobileButton("v-attack", "Z", true);
+
+        function toggleOnlineMenu() { const m = document.getElementById("onlineMenu"); m.style.display = (m.style.display === "flex") ? "none" : "flex"; }
+        function joinWithCode() { const c = document.getElementById("roomCodeInput").value.trim(); if(c!="") startBattle('online', "ROOM_" + c); }
+        function equipNormalWeapon() { playerSaveData.currentWeapon = "ノーマル"; attackPower = 10; saveGameData(); }
+        function buyOrEquipBeamSword() {
+            if (playerSaveData.hasBeamSword) { playerSaveData.currentWeapon = "ビームソード"; attackPower = 20; saveGameData(); }
+            else if (playerSaveData.gold >= 300) { playerSaveData.gold -= 300; playerSaveData.hasBeamSword = true; playerSaveData.currentWeapon = "ビームソード"; attackPower = 20; saveGameData(); }
+        }
+
+        function startBattle(mode, roomName = null) {
+            battleMode = mode; player.hp = 100; player.vy = 0; player.isAttacking = false;
+            attackPower = (playerSaveData.currentWeapon === "ビームソード") ? 20 : 10;
+            document.getElementById("settingsPanel").style.display = "none"; document.getElementById("settingsBtn").style.display = "none";
+
+            if (mode === 'cpu') {
+                document.getElementById("room-display").style.display = "none";
+                player.x = 150; player.y = 200; cpu.hp = 100; cpu.x = 600; cpu.y = 200; cpu.vy = 0;
+                document.getElementById("game-announce").style.display = "none";
+            } else {
+                onlineState = 'waiting'; countdownTimer = 5; myRoomName = roomName;
+                player.x = (Math.random() > 0.5) ? 150 : 600; player.y = 200;
+                document.getElementById("current-room-text").innerText = roomName === 'RANDOM_ROOM' ? 'ランダム' : roomName.replace('ROOM_', '');
+                document.getElementById("room-display").style.display = "block";
+                const a = document.getElementById("game-announce"); a.innerText = "マッチ相手を待機中..."; a.style.fontSize = "24px"; a.style.display = "block";
+                if (socket.readyState === WebSocket.OPEN) {
+                    socket.send(JSON.stringify({ type: 'join_room', roomName: roomName }));
+                    socket.send(JSON.stringify({ type: 'move', x: player.x, y: player.y, direction: player.direction }));
+                }
+            }
+            const title = document.getElementById("screen-title"); title.style.opacity = 0;
+            setTimeout(() => { title.style.display = "none"; gameState = 'playing'; updateMobileControlsVisibility(); }, 500);
+        }
+
+        function startMatchCountdown() {
+            onlineState = 'countdown'; countdownTimer = 5;
+            const a = document.getElementById("game-announce"); a.style.fontSize = "40px"; a.innerText = "READY... " + countdownTimer;
+            if (countdownIntervalId) clearInterval(countdownIntervalId);
+            countdownIntervalId = setInterval(() => {
+                countdownTimer--;
+                if (countdownTimer > 0) a.innerText = "READY... " + countdownTimer;
+                else if (countdownTimer === 0) { a.innerText = "BATTLE START!!!"; onlineState = 'fighting'; }
+                else { if (gameState !== 'paused') a.style.display = "none"; clearInterval(countdownIntervalId); }
+            }, 1000);
+        }
+
+        function showGameOverAnnounce(text) {
+            const a = document.getElementById("game-announce"); a.innerHTML = text.replace("\n", "<br>"); a.style.display = "block";
+            document.getElementById("mobile-controls").style.display = "none";
+            setTimeout(() => { a.style.display = "none"; backToTitleImmediate(); }, 3000); 
+        }
+
+        function checkAttackHit() {
+            let aw = playerSaveData.currentWeapon === "ビームソード" ? 50 : 30; let ah = 20;
+            let ax = player.direction === 1 ? player.x + player.width : player.x - aw; let ay = player.y + 5;
+            if (battleMode === 'cpu') {
+                if (cpu.hp <= 0) return;
+                if (ax + aw > cpu.x && ax < cpu.x + cpu.width && ay + ah > cpu.y && ay < cpu.y + cpu.height) {
+                    cpu.hp -= attackPower;
+                    if (cpu.hp <= 0) { cpu.hp = 0; playerSaveData.wins++; playerSaveData.gold += 50; saveGameData(); showGameOverAnnounce("YOU WIN! (CPU戦)\n+50 GOLD"); }
+                }
+            } else {
+                for (let id in onlinePlayers) {
+                    if (id === myId || onlinePlayers[id].hp <= 0 || onlinePlayers[id].room !== myRoomName) continue;
+                    let t = onlinePlayers[id];
+                    if (ax + aw > t.x && ax < t.x + 30 && ay + ah > t.y && ay < t.y + 30) {
+                        if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'hit', targetId: id }));
+                    }
+                }
+            }
+        }
+
+        function gameLoop() {
+            if (gameState === 'playing') {
+                let oldX = player.x, oldY = player.y, oldDir = player.direction;
+                let canMove = (battleMode === 'cpu') || (battleMode === 'online' && onlineState === 'fighting');
+                if (canMove) {
+                    if (keys["ARROWLEFT"] || keys["A"]) { player.x -= player.speed; player.direction = -1; }
+                    if (keys["ARROWRIGHT"] || keys["D"]) { player.x += player.speed; player.direction = 1; }
+                }
+                if (player.isAttacking) { player.attackTimer--; if (player.attackTimer <= 0) player.isAttacking = false; }
+                player.vy += gravity; player.y += player.vy; player.isGrounded = false;
+                if (player.y + player.height >= groundY) { player.y = groundY - player.height; player.vy = 0; player.isGrounded = true; }
+                for (let b of platforms) {
+                    if (player.x + player.width > b.x && player.x < b.x + b.width && player.y + player.height > b.y && player.y + player.height < b.y + b.height && player.vy > 0 && player.y + player.height - player.vy <= b.y) {
+                        player.y = b.y - player.height; player.vy = 0; player.isGrounded = true;
+                    }
+                }
+                if (player.x < 0) player.x = 0; if (player.x + player.width > canvas.width) player.x = canvas.width - player.width;
+                if ((keys["ARROWUP"] || keys[" "] || keys["W"]) && player.isGrounded && canMove) { player.vy = player.jumpPower; player.isGrounded = false; }
+                if (battleMode === 'online' && (player.x !== oldX || player.y !== oldY || player.direction !== oldDir)) {
+                    if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'move', x: player.x, y: player.y, direction: player.direction }));
+                }
+                if (battleMode === 'cpu' && cpu.hp > 0) {
+                    if (cpu.x < player.x) { cpu.x += cpu.speed; cpu.direction = 1; } else { cpu.x -= cpu.speed; cpu.direction = -1; }
+                    cpu.vy += gravity; cpu.y += cpu.vy; if (cpu.y + cpu.height >= groundY) { cpu.y = groundY - cpu.height; cpu.vy = 0; }
+                    if (Math.abs(cpu.x - player.x) < 40 && Math.random() < 0.02) {
+                        player.hp -= 5; if (player.hp <= 0) { player.hp = 0; playerSaveData.loses++; saveGameData(); showGameOverAnnounce("YOU LOSE... (CPU戦)"); }
+                    }
+                }
+            }
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.strokeStyle = "#444"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(0, groundY); ctx.lineTo(canvas.width, groundY); ctx.stroke();
+            ctx.fillStyle = "#2ecc71"; for (let b of platforms) { ctx.fillRect(b.x, b.y, b.width, b.height); }
+
+            if (gameState === 'playing' || gameState === 'paused') {
+                let cw = playerSaveData.currentWeapon;
+                if (battleMode === 'cpu') {
+                    ctx.fillStyle = "#FF5733"; ctx.fillRect(player.x, player.y, player.width, player.height);
+                    ctx.fillStyle = "#fff"; ctx.fillRect(player.direction === 1 ? player.x + 20 : player.x + 4, player.y + 6, 6, 6);
+                    if (player.isAttacking) { ctx.fillStyle = "rgba(231, 76, 60, 0.6)"; let al = cw === "ビームソード" ? 50 : 30; ctx.fillRect(player.direction === 1 ? player.x + player.width : player.x - al, player.y + 4, al, 20); }
+                    ctx.fillStyle = "#000"; ctx.fillRect(player.x - 5, player.y - 10, 40, 4); ctx.fillStyle = "#2ecc71"; ctx.fillRect(player.x - 5, player.y - 10, 40 * (player.hp / 100), 4);
+                    if (cpu.hp > 0) {
+                        ctx.fillStyle = "#9b59b6"; ctx.fillRect(cpu.x, cpu.y, cpu.width, cpu.height);
+                        ctx.fillStyle = "#fff"; ctx.fillRect(cpu.direction === 1 ? cpu.x + 20 : cpu.x + 4, cpu.y + 6, 6, 6);
+                        ctx.fillStyle = "#000"; ctx.fillRect(cpu.x - 5, cpu.y - 10, 40, 4); ctx.fillStyle = "#e74c3c"; ctx.fillRect(cpu.x - 5, cpu.y - 10, 40 * (cpu.hp / 100), 4);
+                    }
+                } else {
+                    for (let id in onlinePlayers) {
+                        let p = onlinePlayers[id]; if (p.room !== myRoomName) continue;
+                        let isMe = (id === myId); if (isMe) { p.hp = player.hp; p.x = player.x; p.y = player.y; }
+                        ctx.fillStyle = isMe ? "#FF5733" : "#3498db"; if (p.hp <= 0) ctx.fillStyle = "#555";
+                        ctx.fillRect(p.x, p.y, 30, 30);
+                        ctx.fillStyle = "#fff"; ctx.fillRect(p.direction === 1 ? p.x + 20 : p.x + 4, p.y + 6, 6, 6);
+                        if (isMe && player.isAttacking) { ctx.fillStyle = "rgba(231, 76, 60, 0.6)"; let al = cw === "ビームソード" ? 50 : 30; ctx.fillRect(player.direction === 1 ? player.x + player.width : player.x - al, player.y + 4, al, 20); }
+                        ctx.fillStyle = "#000"; ctx.fillRect(p.x - 5, p.y - 10, 40, 4); ctx.fillStyle = p.hp > 30 ? "#2ecc71" : "#e74c3c"; ctx.fillRect(p.x - 5, p.y - 10, 40 * (p.hp / 100), 4);
+                    }
+                }
+            }
+            requestAnimationFrame(gameLoop);
+        }
+        loadGameData(); gameLoop();
+    </script>
+</body>
+</html>
